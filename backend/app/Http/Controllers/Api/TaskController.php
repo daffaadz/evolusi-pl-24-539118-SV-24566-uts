@@ -14,7 +14,11 @@ class TaskController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $tasks = $request->user()->tasks()->latest()->get();
+        $tasks = $request->user()
+            ->tasks()
+            ->with(['checklists' => fn ($query) => $query->orderBy('id')])
+            ->latest()
+            ->get();
 
         return response()->json([
             'data' => $tasks,
@@ -38,6 +42,8 @@ class TaskController extends Controller
             'status' => $validated['status'] ?? 'pending',
         ]);
 
+        $task->load(['checklists' => fn ($query) => $query->orderBy('id')]);
+
         return response()->json([
             'message' => 'Task created successfully',
             'data' => $task,
@@ -49,7 +55,10 @@ class TaskController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $task = $request->user()->tasks()->find($id);
+        $task = $request->user()
+            ->tasks()
+            ->with(['checklists' => fn ($query) => $query->orderBy('id')])
+            ->find($id);
 
         if (! $task) {
             return response()->json([
@@ -82,6 +91,7 @@ class TaskController extends Controller
         ]);
 
         $task->update($validated);
+        $task->load(['checklists' => fn ($query) => $query->orderBy('id')]);
 
         return response()->json([
             'message' => 'Task updated successfully',
