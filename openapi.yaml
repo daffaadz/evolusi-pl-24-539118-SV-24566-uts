@@ -1,0 +1,263 @@
+openapi: 3.0.3
+info:
+  title: Task Checklist API
+  version: 1.0.0
+  description: Kontrak API untuk fitur Task Checklist pada aplikasi Task Manager UTS.
+servers:
+  - url: http://localhost:8000/api
+    description: Local Docker Backend Server
+  - url: http://localhost:8080/api
+    description: Local Docker Frontend Nginx Proxy
+
+security:
+  - bearerAuth: []
+
+paths:
+  /tasks/{task}/checklists:
+    get:
+      summary: Ambil daftar checklist milik satu tugas
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Daftar item checklist berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    post:
+      summary: Tambahkan item checklist baru ke dalam tugas
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChecklistRequest'
+      responses:
+        '201':
+          description: Item checklist berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Checklist item created successfully
+                  data:
+                    $ref: '#/components/schemas/TaskChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /tasks/{task}/checklists/{checklist}:
+    patch:
+      summary: Perbarui status selesai, judul, atau catatan item checklist
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/ChecklistId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChecklistRequest'
+      responses:
+        '200':
+          description: Item checklist berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Checklist item updated successfully
+                  data:
+                    $ref: '#/components/schemas/TaskChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+    delete:
+      summary: Hapus item checklist dari tugas
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/ChecklistId'
+      responses:
+        '200':
+          description: Item checklist berhasil dihapus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  parameters:
+    TaskId:
+      name: task
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: ID tugas milik pengguna terautentikasi
+    ChecklistId:
+      name: checklist
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: ID item checklist milik tugas tersebut
+
+  schemas:
+    TaskChecklist:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        task_id:
+          type: integer
+          example: 4
+        title:
+          type: string
+          maxLength: 120
+          example: Siapkan file openapi.yaml
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Sertakan status 422 dan 404
+        is_done:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateChecklistRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          maxLength: 120
+          example: Tulis migration database
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Pastikan constraint unique aktif
+
+    UpdateChecklistRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 120
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+        is_done:
+          type: boolean
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Checklist item deleted successfully
+
+    ValidationErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Maksimal 3 item checklist per tugas.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+  responses:
+    Unauthorized:
+      description: Token tidak valid atau belum login
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageResponse'
+          example:
+            message: Unauthenticated.
+    NotFound:
+      description: Tugas atau item checklist tidak ditemukan atau bukan milik pengguna
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageResponse'
+          example:
+            message: Task not found
+    UnprocessableEntity:
+      description: Validasi input gagal atau aturan bisnis dilanggar (batas 3 item, tugas completed, atau judul duplikat)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          examples:
+            maxItemsExceeded:
+              summary: Batas maksimal 3 checklist tercapai
+              value:
+                message: Maksimal 3 item checklist per tugas.
+                errors:
+                  checklist:
+                    - Maksimal 3 item checklist per tugas.
+            completedTaskLocked:
+              summary: Tugas induk sudah berstatus completed
+              value:
+                message: Checklist tidak dapat diubah karena tugas sudah selesai.
+                errors:
+                  status:
+                    - Checklist tidak dapat diubah karena tugas sudah selesai.
+            duplicateTitle:
+              summary: Judul checklist duplikat pada tugas yang sama
+              value:
+                message: The title has already been taken.
+                errors:
+                  title:
+                    - The title has already been taken.

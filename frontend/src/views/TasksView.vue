@@ -91,6 +91,87 @@
           <div class="task-meta">
             Created {{ formatDate(task.created_at) }}
           </div>
+
+          <!-- Task Checklist Section -->
+          <div class="task-checklist-section">
+            <div class="checklist-header">
+              <span class="checklist-heading">Checklist steps</span>
+              <span class="checklist-counter">
+                {{ getDoneChecklistCount(task) }}/{{ (task.checklists || []).length }} done (max 3)
+              </span>
+            </div>
+
+            <div
+              v-if="task.checklists && task.checklists.length > 0"
+              class="checklist-items"
+              role="group"
+              :aria-label="`Checklist items for ${task.title}`"
+            >
+              <div v-for="item in task.checklists" :key="item.id" class="checklist-row">
+                <div class="checklist-check-wrap">
+                  <input
+                    :id="`checklist-${item.id}`"
+                    type="checkbox"
+                    class="checklist-checkbox"
+                    :checked="item.is_done"
+                    @change="toggleChecklistItem(task, item)"
+                  />
+                  <label
+                    :for="`checklist-${item.id}`"
+                    :class="['checklist-label', { 'checklist-label-done': item.is_done }]"
+                  >
+                    <span>{{ item.title }}</span>
+                    <span v-if="item.note" class="checklist-note">{{ item.note }}</span>
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  class="checklist-remove-btn"
+                  :aria-label="`Remove step ${item.title}`"
+                  @click="deleteChecklistItem(task, item)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <form class="checklist-add-form" @submit.prevent="addChecklistItem(task)">
+              <label :for="`new-step-${task.id}`" class="visually-hidden">New checklist step title</label>
+              <input
+                :id="`new-step-${task.id}`"
+                v-model="checklistDraftTitle[task.id]"
+                type="text"
+                class="form-input checklist-input-title"
+                placeholder="Add step (max 3)..."
+                maxlength="120"
+                required
+              />
+              <label :for="`new-note-${task.id}`" class="visually-hidden">Optional step note</label>
+              <input
+                :id="`new-note-${task.id}`"
+                v-model="checklistDraftNote[task.id]"
+                type="text"
+                class="form-input checklist-input-note"
+                placeholder="Optional note..."
+                maxlength="255"
+              />
+              <button
+                type="submit"
+                class="btn btn-secondary btn-sm"
+                :disabled="checklistSubmitting[task.id]"
+              >
+                {{ checklistSubmitting[task.id] ? 'Adding...' : 'Add step' }}
+              </button>
+            </form>
+
+            <div v-if="checklistError[task.id]" class="checklist-error" role="alert">
+              {{ checklistError[task.id] }}
+            </div>
+          </div>
         </div>
 
         <div class="task-actions">
@@ -249,6 +330,11 @@ const titleInputRef = ref(null);
 const isEditing = ref(false);
 const editingTaskId = ref(null);
 const taskToDelete = ref(null);
+
+const checklistDraftTitle = reactive({});
+const checklistDraftNote = reactive({});
+const checklistSubmitting = reactive({});
+const checklistError = reactive({});
 
 const statusTabs = [
   { value: 'all', label: 'All' },
@@ -414,6 +500,69 @@ async function toggleStatus(task) {
     task.status = response.data.data.status;
   } catch {
     errorMessage.value = 'Failed to update task status.';
+  }
+}
+
+function getDoneChecklistCount(task) {
+  return (task.checklists || []).filter((item) => item.is_done).length;
+}
+
+async function addChecklistItem(task) {
+  const title = (checklistDraftTitle[task.id] || '').trim();
+  const note = (checklistDraftNote[task.id] || '').trim();
+  if (!title) return;
+
+  checklistSubmitting[task.id] = true;
+  checklistError[task.id] = '';
+
+  try {
+    const response = await api.post(`/tasks/${task.id}/checklists`, {
+      title,
+      note: note || null,
+    });
+    if (!Array.isArray(task.checklists)) {
+      task.checklists = [];
+    }
+    task.checklists.push(response.data.data);
+    checklistDraftTitle[task.id] = '';
+    checklistDraftNote[task.id] = '';
+  } catch (error) {
+    checklistError[task.id] =
+      error.response?.data?.message || 'Failed to add checklist step.';
+  } finally {
+    checklistSubmitting[task.id] = false;
+  }
+}
+
+async function toggleChecklistItem(task, item) {
+  const targetDone = !item.is_done;
+  checklistError[task.id] = '';
+
+  try {
+    const response = await api.patch(`/tasks/${task.id}/checklists/${item.id}`, {
+      is_done: targetDone,
+    });
+    item.is_done = response.data.data.is_done;
+  } catch (error) {
+    // Revert visual checkbox state when backend rejects (e.g. 422 on completed task)
+    const checkboxEl = document.getElementById(`checklist-${item.id}`);
+    if (checkboxEl) {
+      checkboxEl.checked = item.is_done;
+    }
+    checklistError[task.id] =
+      error.response?.data?.message || 'Failed to update checklist step.';
+  }
+}
+
+async function deleteChecklistItem(task, item) {
+  checklistError[task.id] = '';
+
+  try {
+    await api.delete(`/tasks/${task.id}/checklists/${item.id}`);
+    task.checklists = (task.checklists || []).filter((c) => c.id !== item.id);
+  } catch (error) {
+    checklistError[task.id] =
+      error.response?.data?.message || 'Failed to remove checklist step.';
   }
 }
 
