@@ -1,0 +1,46 @@
+name: Security Scan (Trivy)
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  schedule:
+    # Run every Monday at 02:00 UTC to catch newly disclosed CVEs
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-scan:
+    name: Build & Scan Backend and Frontend Images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build backend image for scanning
+        run: docker build -t app-backend:scan ./backend
+
+      - name: Scan backend image with Trivy (CRITICAL & HIGH)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'app-backend:scan'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Build frontend image for scanning
+        run: docker build --build-arg VITE_API_BASE_URL=/api -t app-frontend:scan ./frontend
+
+      - name: Scan frontend image with Trivy (CRITICAL & HIGH)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'app-frontend:scan'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
