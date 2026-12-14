@@ -1,8 +1,8 @@
 # ==============================================================================
 # STAGE 1: BUILDER
-# Build production assets using Node.js
+# Build production Vue 3 assets using pinned Alpine Node.js image
 # ==============================================================================
-FROM node:22-alpine AS builder
+FROM node:22.14.0-alpine AS builder
 
 WORKDIR /app
 
@@ -11,10 +11,10 @@ COPY package.json package-lock.json ./
 
 RUN npm ci
 
-# Copy all frontend source files
+# Copy frontend source files (filtered by .dockerignore)
 COPY . .
 
-# Pass build arguments for environment variables (defaults to /api for reverse proxy)
+# Pass build argument for API base URL (defaults to /api for reverse proxy)
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 
@@ -24,20 +24,22 @@ RUN npm run build
 
 # ==============================================================================
 # STAGE 2: RUNTIME
-# Lightweight Nginx web server serving static assets
+# Pinned lightweight unprivileged Nginx running strictly as non-root user nginx
 # ==============================================================================
-FROM nginx:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.27.4-alpine AS runtime
 
-# Copy custom Nginx configuration for Vue SPA routing
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Copy custom Nginx configuration for Vue SPA routing with non-root ownership
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 
-# Copy compiled static assets from builder stage
-COPY --from=builder /app/dist /usr/share/nginx/html
+# Copy compiled static assets from builder stage with non-root ownership
+COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
-EXPOSE 80
+# Run container process as non-root user
+USER nginx
 
-HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
-    CMD wget -q --spider http://127.0.0.1/ || exit 1
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget -q --spider http://127.0.0.1:8080/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
-

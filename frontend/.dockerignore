@@ -1,13 +1,31 @@
+# Dependencies & Build Outputs
 node_modules
 node_modules/
 dist
 dist/
+
+# Version Control
 .git
 .gitignore
+
+# Environment & Secret Files
 .env
 .env.*
-!.env.example
+*.pem
+*.key
+
+# Testing & Coverage Files
+tests/
+__tests__/
+*.test.*
+*.spec.*
+coverage/
+
+# Docker, Docs & Editor Files
+Dockerfile
+.dockerignore
+*.md
 .vscode
+.idea
 .DS_Store
 Thumbs.db
-

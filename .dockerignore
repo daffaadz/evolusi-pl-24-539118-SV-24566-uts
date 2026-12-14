@@ -1,0 +1,40 @@
+# Version Control
+.git
+.gitignore
+.gitattributes
+
+# Environment & Secret Files
+.env
+.env.*
+*.pem
+*.key
+
+# Dependencies & Build Artifacts
+node_modules/
+**/node_modules/
+vendor/
+**/vendor/
+frontend/dist/
+
+# Testing & Coverage Files
+tests/
+**/tests/
+**/__tests__/
+**/*.test.*
+**/*.spec.*
+**/phpunit.xml
+**/.phpunit.result.cache
+**/.phpunit.cache
+**/coverage/
+
+# Documentation, CI & Local Files
+.github/
+monitoring/
+docker-compose*.yml
+*.md
+openapi.yaml
+postman_collection.json
+.idea
+.vscode
+.DS_Store
+Thumbs.db
