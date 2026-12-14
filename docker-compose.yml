@@ -1,23 +1,21 @@
 services:
   # ==============================================================================
-  # SERVICE 1: DATABASE (MariaDB 11.4 LTS)
-  # Data persistence with named volume and automated readiness healthcheck
+  # SERVICE 1: DATABASE (MariaDB 11.4.5 LTS)
+  # Internal-only database: no host ports exposed, isolated on db_internal network
   # ==============================================================================
   database:
-    image: mariadb:11.4
+    image: mariadb:11.4.5
     container_name: laravel_db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_DATABASE:-laravel_uts}
-      MYSQL_USER: ${DB_USERNAME:-laravel}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}"
+      MYSQL_DATABASE: "${DB_DATABASE:-laravel_uts}"
+      MYSQL_USER: "${DB_USERNAME:-laravel}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is required}"
     volumes:
       - db_data:/var/lib/mysql
-    ports:
-      - "${DB_PORT:-3306}:3306"
     networks:
-      - uts_network
+      - db_internal
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -26,8 +24,8 @@ services:
       start_period: 15s
 
   # ==============================================================================
-  # SERVICE 2: BACKEND (FrankenPHP + Laravel 11/12)
-  # High-performance Caddy server with non-root security and auto-migrations
+  # SERVICE 2: BACKEND (FrankenPHP + Laravel)
+  # Non-root (www-data), no direct host port (reached via Nginx reverse proxy)
   # ==============================================================================
   backend:
     build:
@@ -41,7 +39,7 @@ services:
     environment:
       APP_NAME: "${APP_NAME:-Laravel UTS}"
       APP_ENV: "${APP_ENV:-production}"
-      APP_KEY: "${APP_KEY}"
+      APP_KEY: "${APP_KEY:?APP_KEY is required}"
       APP_DEBUG: "${APP_DEBUG:-false}"
       APP_URL: "${APP_URL:-http://localhost:8080}"
       DB_CONNECTION: mysql
@@ -49,13 +47,16 @@ services:
       DB_PORT: 3306
       DB_DATABASE: "${DB_DATABASE:-laravel_uts}"
       DB_USERNAME: "${DB_USERNAME:-laravel}"
-      DB_PASSWORD: "${DB_PASSWORD}"
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is required}"
       SERVER_NAME: ":8000"
     volumes:
       - storage_data:/app/storage
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
+      - db_internal
       - uts_network
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8000/up"]
@@ -65,8 +66,8 @@ services:
       start_period: 20s
 
   # ==============================================================================
-  # SERVICE 3: FRONTEND (Vue 3 SPA + Nginx Reverse Proxy)
-  # Decoupled SPA serving UI and reverse-proxying /api to backend service
+  # SERVICE 3: FRONTEND (Vue 3 SPA + Unprivileged Nginx Reverse Proxy)
+  # Single public entry point; runs as non-root (nginx) on read-only rootfs
   # ==============================================================================
   frontend:
     build:
@@ -80,11 +81,20 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${FRONTEND_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - uts_network
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
       interval: 15s
       timeout: 3s
       retries: 3
@@ -92,14 +102,14 @@ services:
 
   # ==============================================================================
   # SERVICE 4: PROMETHEUS (v2.55.0)
-  # Metrics collection, time-series storage, and alerting engine
+  # Bound strictly to 127.0.0.1 for local operator target and alert inspection
   # ==============================================================================
   prometheus:
     image: prom/prometheus:v2.55.0
     container_name: prometheus
     restart: unless-stopped
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -109,12 +119,16 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--web.console.libraries=/usr/share/prometheus/console_libraries"
       - "--web.console.templates=/usr/share/prometheus/consoles"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - uts_network
 
   # ==============================================================================
   # SERVICE 5: GRAFANA (11.3.0)
-  # Visualization dashboards and metric analytics
+  # Bound strictly to 127.0.0.1 with mandatory non-default credentials from .env
   # ==============================================================================
   grafana:
     image: grafana/grafana:11.3.0
@@ -123,30 +137,32 @@ services:
     depends_on:
       - prometheus
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     environment:
-      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
-      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin}"
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:?GRAFANA_ADMIN_USER is required}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}"
       GF_USERS_ALLOW_SIGN_UP: "false"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - uts_network
 
   # ==============================================================================
-  # SERVICE 6: CADVISOR (v0.49.1)
-  # Container resource usage and performance analysis
+  # SERVICE 6: CADVISOR (v0.51.0)
+  # Internal-only container metrics exporter (no host ports exposed)
   # ==============================================================================
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.51.0
     container_name: cadvisor
     restart: unless-stopped
     privileged: true
-    ports:
-      - "${CADVISOR_PORT:-8082}:8080"
     command:
       - "-containerd=/run/containerd/containerd.sock"
       - "-containerd-namespace=moby"
@@ -163,14 +179,12 @@ services:
 
   # ==============================================================================
   # SERVICE 7: NODE-EXPORTER (v1.8.2)
-  # Host hardware and OS metrics exporter
+  # Internal-only host metrics exporter (no host ports exposed)
   # ==============================================================================
   node-exporter:
     image: prom/node-exporter:v1.8.2
     container_name: node-exporter
     restart: unless-stopped
-    ports:
-      - "${NODE_EXPORTER_PORT:-9100}:9100"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -179,20 +193,28 @@ services:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
       - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - uts_network
 
 # ==============================================================================
-# BRIDGE NETWORK
-# Isolated private network enabling inter-container DNS service resolution
+# NETWORKS
+# db_internal: isolated internal network with no outbound internet access
+# uts_network: bridge network for application and monitoring services
 # ==============================================================================
 networks:
+  db_internal:
+    driver: bridge
+    internal: true
   uts_network:
     driver: bridge
 
 # ==============================================================================
 # NAMED VOLUMES
-# Persistent storage for MariaDB tables, Laravel cache, Prometheus, and Grafana
+# Persistent storage for MariaDB tables, Laravel storage, Prometheus, and Grafana
 # ==============================================================================
 volumes:
   db_data:
@@ -203,4 +225,3 @@ volumes:
     driver: local
   grafana_data:
     driver: local
-

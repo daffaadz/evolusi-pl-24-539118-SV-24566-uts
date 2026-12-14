@@ -13,7 +13,6 @@ frontend/
 # Environment & Secret Files
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 
@@ -23,20 +22,25 @@ Dockerfile
 docker-compose*.yml
 .github/
 
-# Testing & Cache
+# Testing, Coverage & Cache
+tests/
+phpunit.xml
 .phpunit.result.cache
 .phpunit.cache
+coverage/
+database/*.sqlite
+database/*.sqlite-journal
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
 
-# Logs
-storage/logs/*.log
+# Logs & Documentation
+storage/logs/*
 *.log
+*.md
 
 # IDE & System Files
 .idea
 .vscode
 .DS_Store
 Thumbs.db
-
