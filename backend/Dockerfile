@@ -33,8 +33,10 @@ WORKDIR /app
 # Copy application and vendor directly with non-root ownership (no secret .env baked into image)
 COPY --from=builder --chown=www-data:www-data /app /app
 
-# Ensure writable runtime directories owned by www-data
-RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache database /data /config && \
+# Ensure writable runtime directories owned by www-data and strip unneeded cap_net_bind_service
+# so FrankenPHP can execute on port 8000 under cap_drop: [ALL] and no-new-privileges:true
+RUN setcap -r /usr/local/bin/frankenphp && \
+    mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache database /data /config && \
     chmod -R 775 storage bootstrap/cache database && \
     chown -R www-data:www-data storage bootstrap/cache database /data /config
 
