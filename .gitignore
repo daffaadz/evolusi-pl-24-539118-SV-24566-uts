@@ -1,4 +1,6 @@
 *.log
+*.pem
+*.key
 .DS_Store
 .env
 .env.*
@@ -15,6 +17,8 @@
 backend/.env
 backend/.env.*
 !backend/.env.example
+backend/database/*.sqlite
+backend/database/*.sqlite-journal
 backend/vendor/
 backend/node_modules/
 backend/public/build
