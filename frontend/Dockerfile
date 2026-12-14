@@ -28,6 +28,10 @@ RUN npm run build
 # ==============================================================================
 FROM nginxinc/nginx-unprivileged:1.27.4-alpine AS runtime
 
+# Patch Alpine OS packages as root before switching permanently to non-root nginx user
+USER root
+RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*
+
 # Copy custom Nginx configuration for Vue SPA routing with non-root ownership
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 

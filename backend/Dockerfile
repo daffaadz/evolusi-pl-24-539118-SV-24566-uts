@@ -25,8 +25,10 @@ RUN composer dump-autoload --optimize
 # ==============================================================================
 FROM dunglas/frankenphp:1.13-php8.4-alpine AS runtime
 
-# Install production PHP extensions (pdo_sqlite is built-in)
-RUN install-php-extensions pdo_mysql zip bcmath
+# Patch Alpine OS packages and install production PHP extensions (pdo_sqlite is built-in)
+RUN apk upgrade --no-cache && \
+    install-php-extensions pdo_mysql zip bcmath && \
+    rm -rf /var/cache/apk/*
 
 WORKDIR /app
 
