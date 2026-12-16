@@ -292,7 +292,7 @@
         </button>
       </div>
 
-      <p class="page-subtitle" style="margin-block-end: 8px;">
+      <p class="page-subtitle modal-body-text">
         Are you sure you want to delete "{{ taskToDelete?.title }}"? This action cannot be undone.
       </p>
 
