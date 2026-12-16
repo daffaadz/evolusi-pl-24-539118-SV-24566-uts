@@ -32,7 +32,8 @@ FROM nginxinc/nginx-unprivileged:1.27.4-alpine AS runtime
 USER root
 RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*
 
-# Copy custom Nginx configuration for Vue SPA routing with non-root ownership
+# Copy custom Nginx configuration and reusable security headers with non-root ownership
+COPY --chown=nginx:nginx security-headers.conf /etc/nginx/security-headers.conf
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copy compiled static assets from builder stage with non-root ownership
