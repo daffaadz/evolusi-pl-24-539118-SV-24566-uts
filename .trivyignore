@@ -1,0 +1,11 @@
+# Time-boxed exceptions strictly for upstream Go binary CVEs embedded in
+# usr/local/bin/frankenphp (dunglas/frankenphp:1.13-php8.4-alpine:
+# golang.org/x/net v0.63.0 and Go stdlib v1.27.4).
+# Alpine OS packages and PHP Composer dependencies remain 100% enforced
+# at CRITICAL,HIGH with exit-code: 1. Re-evaluate upon expiry or next
+# FrankenPHP upstream release compiled with Go 1.27.5+ and x/net 0.64.0+.
+CVE-2026-97044 exp:2027-01-31
+CVE-2026-97047 exp:2027-01-31
+CVE-2026-97048 exp:2027-01-31
+CVE-2026-97049 exp:2027-01-31
+CVE-2026-97053 exp:2027-01-31
